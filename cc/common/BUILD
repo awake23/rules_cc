@@ -18,6 +18,7 @@ load("//cc:starlark_doc_extract_helper.bzl", "starlark_doc_extract_helper")
 exports_files(
     [
         "cc_common.bzl",
+        "cc_config_info.bzl",
         "cc_info.bzl",
     ],
     visibility = ["//visibility:public"],
@@ -38,6 +39,7 @@ bzl_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":cc_config_info_bzl",
         "//cc/private:cc_internal_bzl",
         "//cc/private:paths_bzl",
         "//cc/private/rules_impl:native_cc_common_bzl",
@@ -51,6 +53,7 @@ bzl_library(
     srcs = ["cc_helper.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":cc_config_info_bzl",
         ":cc_helper_internal_bzl",
         ":common",
         ":visibility_bzl",
@@ -110,6 +113,12 @@ filegroup(
         "**/BUILD",
     ]),
     visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "cc_config_info_bzl",
+    srcs = ["cc_config_info.bzl"],
+    visibility = ["//cc:__subpackages__"],
 )
 
 # unused targets to test that we have the right bzl_library graph

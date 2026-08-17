@@ -32,6 +32,9 @@ cc_binary(
 )
 ```
 
+For targets that need independently selectable OS, CPU, compiler, or feature
+settings, see [composable target-level C/C++ configurations](docs/config.md).
+
 ## Build and run your project
 
 Build and run your C/C++ binary with one command:

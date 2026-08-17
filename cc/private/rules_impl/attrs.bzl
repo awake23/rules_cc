@@ -16,6 +16,7 @@
 """
 
 load("//cc:cc_postmark_initializers.bzl", "get_postmark_attrs")
+load("//cc/common:cc_config_info.bzl", "CcConfigInfo")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/common:semantics.bzl", "semantics")
 load(":cc_shared_library.bzl", "dynamic_deps_attrs")
@@ -23,6 +24,10 @@ load(":cc_shared_library.bzl", "dynamic_deps_attrs")
 visibility("private")
 
 common_attrs = {
+    "configs": attr.label_list(
+        providers = [CcConfigInfo],
+        doc = "Reusable C/C++ target configurations to apply to this target.",
+    ),
     "srcs": attr.label_list(
         allow_files = True,
         flags = ["DIRECT_COMPILE_TIME_INPUT"],

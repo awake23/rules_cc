@@ -34,6 +34,7 @@ exports_files([
     "action_names.bzl",
     "system_library.bzl",
     "cc_binary.bzl",
+    "cc_config.bzl",
     "cc_import.bzl",
     "cc_library.bzl",
     "cc_shared_library.bzl",
@@ -139,12 +140,20 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = [
         ":build_settings_bzl",
+        ":cc_config_bzl",
         ":core_rules",
         "//cc/common",
         "//cc/common:cc_helper_bzl",
         "//cc/private/rules_impl:failing_cc_proto_library_bzl",
         "//cc/toolchains:toolchain_rules",
     ],
+)
+
+bzl_library(
+    name = "cc_config_bzl",
+    srcs = ["cc_config.bzl"],
+    visibility = ["//visibility:public"],
+    deps = ["//cc/private/rules_impl:cc_config_bzl"],
 )
 
 bzl_library(

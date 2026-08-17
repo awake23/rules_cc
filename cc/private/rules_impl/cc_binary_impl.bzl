@@ -17,6 +17,7 @@
 load("//cc:cc_postmark.bzl", "postmark")
 load("//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("//cc/common:cc_common.bzl", "cc_common")
+load("//cc/common:cc_config_info.bzl", "validate_cc_config_attrs")
 load("//cc/common:cc_debug_helper.bzl", "create_debug_packager_actions")
 load("//cc/common:cc_helper.bzl", "artifact_category", "cc_helper", "linker_mode")
 load("//cc/common:cc_info.bzl", "CcInfo")
@@ -53,7 +54,7 @@ def _strip_extension(file):
     return file.basename[:-(1 + len(file.extension))]
 
 def _get_non_data_deps(ctx):
-    return ctx.attr.srcs + ctx.attr.deps
+    return cc_helper.get_configured_attr(ctx, "srcs") + ctx.attr.deps
 
 def _runfiles_function(dep, linking_statically):
     provider = None
@@ -449,6 +450,20 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
       Appropriate providers for cc_binary/cc_test.
     """
     semantics.validate(ctx, "cc_binary")
+    validate_cc_config_attrs(ctx, [
+        "srcs",
+        "module_interfaces",
+        "includes",
+        "local_includes",
+        "defines",
+        "local_defines",
+        "copts",
+        "conlyopts",
+        "cxxopts",
+        "linkopts",
+        "additional_compiler_inputs",
+        "additional_linker_inputs",
+    ])
     cc_helper.check_srcs_extensions(ctx, ALLOWED_SRC_FILES, "cc_binary", True)
 
     if len(ctx.attr.dynamic_deps) > 0:
@@ -533,14 +548,14 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
         module_interfaces = cc_helper.get_cpp_module_interfaces(ctx),
         compilation_contexts = compilation_context_deps,
         code_coverage_enabled = cc_helper.is_code_coverage_enabled(ctx = ctx),
-        additional_inputs = ctx.files.additional_compiler_inputs,
+        additional_inputs = cc_helper.get_configured_files(ctx, "additional_compiler_inputs"),
     )
     precompiled_file_objects = cc_common.create_compilation_outputs(
         objects = depset(precompiled_files[0]),  # objects
         pic_objects = depset(precompiled_files[1]),  # pic_objects
     )
     cc_compilation_outputs = cc_common.merge_compilation_outputs(compilation_outputs = [compilation_outputs, precompiled_file_objects])
-    additional_linker_inputs = list(ctx.files.additional_linker_inputs)
+    additional_linker_inputs = cc_helper.get_configured_files(ctx, "additional_linker_inputs")
     additional_linker_outputs = []
     link_variables = {}
 

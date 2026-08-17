@@ -16,6 +16,7 @@
 
 load("//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("//cc/common:cc_common.bzl", "cc_common")
+load("//cc/common:cc_config_info.bzl", "CC_CONFIG_ATTRS", "validate_cc_config_attrs")
 load("//cc/common:cc_helper.bzl", "cc_helper")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/common:semantics.bzl", "semantics")
@@ -23,6 +24,7 @@ load(":function_providing_rule.bzl", "wrap_starlark_function")
 
 def _cc_library_impl(ctx):
     semantics.validate(ctx, "cc_library")
+    validate_cc_config_attrs(ctx, CC_CONFIG_ATTRS)
     cc_helper.check_srcs_extensions(ctx, ALLOWED_SRC_FILES, "cc_library", True)
 
     semantics.check_cc_shared_library_tags(ctx)
@@ -74,10 +76,10 @@ def _cc_library_impl(ctx):
         code_coverage_enabled = cc_helper.is_code_coverage_enabled(ctx),
         compilation_contexts = compilation_contexts,
         implementation_compilation_contexts = implementation_compilation_contexts,
-        textual_hdrs = ctx.files.textual_hdrs,
+        textual_hdrs = cc_helper.get_configured_files(ctx, "textual_hdrs"),
         include_prefix = ctx.attr.include_prefix,
         strip_include_prefix = ctx.attr.strip_include_prefix,
-        additional_inputs = ctx.files.additional_compiler_inputs,
+        additional_inputs = cc_helper.get_configured_files(ctx, "additional_compiler_inputs"),
     )
 
     precompiled_objects = cc_common.create_compilation_outputs(
@@ -131,7 +133,7 @@ def _cc_library_impl(ctx):
 
     if has_compilation_outputs:
         dll_name_suffix = ""
-        additional_inputs = _filter_linker_scripts(ctx.files.deps) + ctx.files.additional_linker_inputs
+        additional_inputs = _filter_linker_scripts(ctx.files.deps) + cc_helper.get_configured_files(ctx, "additional_linker_inputs")
         link_variables = {}
         is_windows_enabled = cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "targets_windows")
         if is_windows_enabled:
@@ -199,7 +201,7 @@ def _cc_library_impl(ctx):
     else:
         user_link_flags = cc_helper.linkopts(ctx, additional_make_variable_substitutions, cc_toolchain)
         linker_scripts = _filter_linker_scripts(ctx.files.deps)
-        additional_linker_inputs = ctx.files.additional_linker_inputs
+        additional_linker_inputs = cc_helper.get_configured_files(ctx, "additional_linker_inputs")
         linker_input = cc_common.create_linker_input(
             owner = ctx.label,
             user_link_flags = user_link_flags,
@@ -274,7 +276,7 @@ def _cc_library_impl(ctx):
             runfiles_list.append(ctx.runfiles(transitive_files = data_dep[DefaultInfo].files))
             runfiles_list.append(data_dep[DefaultInfo].default_runfiles)
 
-    for src in ctx.attr.srcs:
+    for src in cc_helper.get_configured_attr(ctx, "srcs"):
         runfiles_list.append(src[DefaultInfo].default_runfiles)
 
     for dep in ctx.attr.deps:
@@ -509,7 +511,7 @@ def _check_if_link_outputs_colliding_with_precompiled_files(ctx, linking_outputs
 
 def _check_no_repeated_srcs(ctx):
     seen = {}
-    for target in ctx.attr.srcs:
+    for target in cc_helper.get_configured_attr(ctx, "srcs"):
         if DefaultInfo in target:
             for file in target[DefaultInfo].files.to_list():
                 extension = "." + file.extension

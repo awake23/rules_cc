@@ -73,6 +73,16 @@ bzl_library(
 )
 
 bzl_library(
+    name = "cc_config_bzl",
+    srcs = ["cc_config.bzl"],
+    visibility = ["//cc:__subpackages__"],
+    deps = [
+        "//cc/common:cc_config_info_bzl",
+        "//cc/common:cc_helper_internal_bzl",
+    ],
+)
+
+bzl_library(
     name = "toolchain_rules",
     srcs = [
         "cc_toolchain.bzl",

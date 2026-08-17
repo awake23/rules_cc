@@ -14,6 +14,7 @@
 """Starlark rules for building C++ projects."""
 
 load("//cc:cc_binary.bzl", _cc_binary = "cc_binary")
+load("//cc:cc_config.bzl", _cc_config = "cc_config")
 load("//cc:cc_import.bzl", _cc_import = "cc_import")
 load("//cc:cc_library.bzl", _cc_library = "cc_library")
 load("//cc:cc_shared_library.bzl", _cc_shared_library = "cc_shared_library")
@@ -37,6 +38,7 @@ load("//cc/toolchains:fdo_profile.bzl", _fdo_profile = "fdo_profile")
 cc_library = _cc_library
 cc_binary = _cc_binary
 cc_test = _cc_test
+cc_config = _cc_config
 cc_import = _cc_import
 cc_shared_library = _cc_shared_library
 

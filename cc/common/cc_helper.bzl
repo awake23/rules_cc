@@ -19,6 +19,12 @@ load("//cc/private:paths.bzl", "is_path_absolute")
 load("//cc/private/rules_impl:objc_common.bzl", "objc_common")
 load(":cc_common.bzl", "cc_common")
 load(
+    ":cc_config_info.bzl",
+    "get_configured_attr",
+    "get_configured_attr_with_owner",
+    "get_configured_files",
+)
+load(
     ":cc_helper_internal.bzl",
     "get_relative_path",
     "is_versioned_shared_library_extension_valid",
@@ -153,7 +159,7 @@ def _collect_compilation_prerequisites(ctx, compilation_context):
     direct = []
     transitive = []
     if hasattr(ctx.attr, "srcs"):
-        for src in ctx.attr.srcs:
+        for src in get_configured_attr(ctx, "srcs"):
             if DefaultInfo in src:
                 files = src[DefaultInfo].files.to_list()
                 for file in files:
@@ -324,7 +330,7 @@ def _build_precompiled_files(ctx):
     pic_alwayslink_static_libraries = []
     shared_libraries = []
 
-    for src in ctx.files.srcs:
+    for src in get_configured_files(ctx, "srcs"):
         short_path = src.short_path
 
         # For compatibility with existing BUILD files, any ".o" files listed
@@ -388,7 +394,7 @@ def _check_file_extensions(attr_values, allowed_extensions, attr_name, label, ru
                     fail("'{}' does not produce any {} {} files".format(str(attr_value.label), rule_name, attr_name), attr = attr_name)
 
 def _check_srcs_extensions(ctx, allowed_extensions, rule_name, allow_versioned_shared_libraries):
-    _check_file_extensions(ctx.attr.srcs, allowed_extensions, "srcs", ctx.label, rule_name, allow_versioned_shared_libraries)
+    _check_file_extensions(get_configured_attr(ctx, "srcs"), allowed_extensions, "srcs", ctx.label, rule_name, allow_versioned_shared_libraries)
 
 def _gen_empty_def_file(ctx):
     trivial_def_file = ctx.actions.declare_file(ctx.label.name + ".gen.empty.def")
@@ -849,16 +855,24 @@ def _get_cc_flags_make_variable(_ctx, feature_configuration, cc_toolchain):
     cc_flags.extend(feature_config_cc_flags)
     return {"CC_FLAGS": " ".join(cc_flags)}
 
-def _package_exec_path(ctx, package, sibling_repository_layout):
-    return get_relative_path(_repository_exec_path(ctx.label.workspace_name, sibling_repository_layout), package)
+def _package_exec_path(ctx, package, sibling_repository_layout, repository_name = None):
+    if repository_name == None:
+        repository_name = ctx.label.workspace_name
+    return get_relative_path(_repository_exec_path(repository_name, sibling_repository_layout), package)
 
 def _include_dirs(ctx, additional_make_variable_substitutions, attr = "includes"):
     result = []
     sibling_repository_layout = ctx.configuration.is_sibling_repository_layout()
-    package = ctx.label.package
-    package_exec_path = _package_exec_path(ctx, package, sibling_repository_layout)
-    package_source_root = _package_source_root(ctx.label.workspace_name, package, sibling_repository_layout)
-    for include in getattr(ctx.attr, attr):
+    for entry in get_configured_attr_with_owner(ctx, attr):
+        include = entry.value
+        package = entry.owner.package
+        package_exec_path = _package_exec_path(
+            ctx,
+            package,
+            sibling_repository_layout,
+            repository_name = entry.owner.workspace_name,
+        )
+        package_source_root = _package_source_root(entry.owner.workspace_name, package, sibling_repository_layout)
         includes_attr = _expand(ctx, include, additional_make_variable_substitutions)
         if is_path_absolute(includes_attr):
             fail("The path '" + includes_attr + "' is absolute, but only relative paths are allowed.", attr = attr)
@@ -881,7 +895,7 @@ def _report_invalid_options(cc_toolchain, cpp_config):
         fail("The selected toolchain does not support setting --grte_top (it doesn't specify builtin_sysroot).")
 
 def _check_cpp_modules(ctx, feature_configuration):
-    if len(ctx.files.module_interfaces) == 0:
+    if len(get_configured_files(ctx, "module_interfaces")) == 0:
         return
     if not ctx.fragments.cpp.experimental_cpp_modules():
         fail("requires --experimental_cpp_modules", attr = "module_interfaces")
@@ -894,7 +908,7 @@ def _check_cpp_modules(ctx, feature_configuration):
 def _expand_make_variables_for_copts(ctx, tokenization, unexpanded_tokens, additional_make_variable_substitutions):
     tokens = []
     targets = []
-    for additional_compiler_input in getattr(ctx.attr, "additional_compiler_inputs", []):
+    for additional_compiler_input in get_configured_attr(ctx, "additional_compiler_inputs"):
         targets.append(additional_compiler_input)
     for token in unexpanded_tokens:
         if tokenization:
@@ -913,7 +927,7 @@ def _get_copts(ctx, feature_configuration, additional_make_variable_substitution
         fail("could not find rule attribute named: '{}'".format(attr))
     if requested_features == None:
         requested_features = ctx.features
-    attribute_copts = getattr(ctx.attr, attr)
+    attribute_copts = get_configured_attr(ctx, attr)
     tokenization = not (cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "no_copts_tokenization") or "no_copts_tokenization" in requested_features)
     expanded_attribute_copts = _expand_make_variables_for_copts(ctx, tokenization, attribute_copts, additional_make_variable_substitutions)
     return expanded_attribute_copts
@@ -931,7 +945,7 @@ def _expand_single_make_variable(ctx, token, additional_make_variable_substituti
     return expanded_var
 
 def _defines_attribute(ctx, additional_make_variable_substitutions, attr_name, additional_targets):
-    defines = getattr(ctx.attr, attr_name, [])
+    defines = get_configured_attr(ctx, attr_name)
     if len(defines) == 0:
         return []
     targets = list(additional_targets)
@@ -955,7 +969,7 @@ def _defines(ctx, additional_make_variable_substitutions):
     return _defines_attribute(ctx, additional_make_variable_substitutions, "defines", [])
 
 def _local_defines(ctx, additional_make_variable_substitutions):
-    return _defines_attribute(ctx, additional_make_variable_substitutions, "local_defines", getattr(ctx.attr, "additional_compiler_inputs", []))
+    return _defines_attribute(ctx, additional_make_variable_substitutions, "local_defines", get_configured_attr(ctx, "additional_compiler_inputs"))
 
 def _map_to_list(m):
     result = []
@@ -989,13 +1003,13 @@ def _calculate_artifact_label_map(attr_list, attr_name):
 def _get_srcs(ctx):
     if not hasattr(ctx.attr, "srcs"):
         return []
-    artifact_label_map = _calculate_artifact_label_map(ctx.attr.srcs, "srcs")
+    artifact_label_map = _calculate_artifact_label_map(get_configured_attr(ctx, "srcs"), "srcs")
     return _map_to_list(artifact_label_map)
 
 def _get_cpp_module_interfaces(ctx):
     if not hasattr(ctx.attr, "module_interfaces"):
         return []
-    artifact_label_map = _calculate_artifact_label_map(ctx.attr.module_interfaces, "module_interfaces")
+    artifact_label_map = _calculate_artifact_label_map(get_configured_attr(ctx, "module_interfaces"), "module_interfaces")
     return _map_to_list(artifact_label_map)
 
 # Returns a list of (Artifact, Label) tuples. Each tuple represents an input source
@@ -1005,7 +1019,7 @@ def _get_private_hdrs(ctx):
     if not hasattr(ctx.attr, "srcs"):
         return []
     artifact_label_map = {}
-    for src in ctx.attr.srcs:
+    for src in get_configured_attr(ctx, "srcs"):
         if DefaultInfo in src:
             for artifact in src[DefaultInfo].files.to_list():
                 if "." + artifact.extension in extensions.CC_HEADER:
@@ -1014,10 +1028,10 @@ def _get_private_hdrs(ctx):
 
 # Returns the files from headers and does some checks.
 def _get_public_hdrs(ctx):
-    if not hasattr(ctx.attr, "hdrs"):
+    if not hasattr(ctx.attr, "hdrs") and not hasattr(ctx.attr, "configs"):
         return []
     artifact_label_map = {}
-    for hdr in ctx.attr.hdrs:
+    for hdr in get_configured_attr(ctx, "hdrs"):
         if DefaultInfo in hdr:
             for artifact in hdr[DefaultInfo].files.to_list():
                 if _check_file_extension(artifact, extensions.DISALLOWED_HDRS_FILES, True):
@@ -1026,11 +1040,11 @@ def _get_public_hdrs(ctx):
     return _map_to_list(artifact_label_map)
 
 def _linkopts(ctx, additional_make_variable_substitutions, cc_toolchain):
-    linkopts = getattr(ctx.attr, "linkopts", [])
+    linkopts = get_configured_attr(ctx, "linkopts")
     if len(linkopts) == 0:
         return []
     targets = []
-    for additional_linker_input in getattr(ctx.attr, "additional_linker_inputs", []):
+    for additional_linker_input in get_configured_attr(ctx, "additional_linker_inputs"):
         targets.append(additional_linker_input)
     tokens = []
     for linkopt in linkopts:
@@ -1071,7 +1085,7 @@ def _create_cc_instrumented_files_info(ctx, cc_config, cc_toolchain, feature_con
     info = coverage_common.instrumented_files_info(
         ctx = ctx,
         source_attributes = ["srcs", "hdrs"],
-        dependency_attributes = ["implementation_deps", "deps", "data"],
+        dependency_attributes = ["implementation_deps", "deps", "data", "configs"],
         extensions = source_extensions,
         metadata_files = metadata_files,
         coverage_support_files = coverage_support_files,
@@ -1121,6 +1135,8 @@ cc_helper = struct(
     tool_path = _tool_path,
     get_toolchain_global_make_variables = _get_toolchain_global_make_variables,
     get_cc_flags_make_variable = _get_cc_flags_make_variable,
+    get_configured_attr = get_configured_attr,
+    get_configured_files = get_configured_files,
     get_compilation_contexts_from_deps = _get_compilation_contexts_from_deps,
     include_dirs = _include_dirs,
     system_include_dirs = _include_dirs,  # TODO: Remove uses of old name
